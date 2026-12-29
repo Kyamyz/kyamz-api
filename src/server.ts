@@ -24,7 +24,7 @@ await app.register(cors,{origin:process.env.APP_ORIGIN||true});
 await app.register(helmet,{contentSecurityPolicy:false});
 await app.register(jwt,{secret:process.env.JWT_SECRET||"unsafe-development-secret-change-me"});
 await app.register(rateLimit,{max:120,timeWindow:"1 minute"});
-app.setErrorHandler((e,req,reply)=>{req.log.error(e);const status=(e as any).statusCode||500;reply.code(status).send(out(false,status>=500?"Internal server error":e.message,null,{code:status===401?"UNAUTHORIZED":status===403?"FORBIDDEN":"REQUEST_ERROR"}))});
+app.setErrorHandler((e,req,reply)=>{req.log.error(e);const status=(e as any).statusCode||((e as any).name==="ZodError"?400:500);reply.code(status).send(out(false,status>=500?"Internal server error":e.message,null,{code:status===401?"UNAUTHORIZED":status===403?"FORBIDDEN":status===400?"VALIDATION_ERROR":"REQUEST_ERROR"}))});
 
 async function bootstrapOwner(){
  const email=process.env.OWNER_EMAIL?.trim().toLowerCase(),password=process.env.OWNER_PASSWORD;
@@ -76,6 +76,16 @@ app.get("/owner/overview",{preHandler:owner},async()=>{
  return out(true,"Owner overview",{users,premium,enterprise,requests,requestsToday:today,endpoints,logs});
 });
 app.get("/owner/users",{preHandler:owner},async()=>out(true,"Users",await db.user.findMany({orderBy:{createdAt:"desc"},take:300,select:{id:true,name:true,email:true,plan:true,active:true,planExpiresAt:true,createdAt:true}})));
+app.post("/owner/users",{preHandler:owner},async(req,reply)=>{
+ const b=z.object({name:z.string().min(2).max(60),email:z.string().email().max(180),password:z.string().min(10).max(128)}).parse(req.body);
+ const email=b.email.trim().toLowerCase();
+ if(await db.user.findUnique({where:{email}}))return reply.code(409).send(out(false,"Email already registered",null,{code:"EMAIL_EXISTS"}));
+ const user=await db.user.create({data:{name:b.name.trim(),email,passwordHash:await argon2.hash(b.password),plan:"OWNER"}});
+ const raw=newKey();
+ await db.apiKey.create({data:{userId:user.id,label:"Owner key",prefix:raw.slice(0,13),keyHash:hash(raw)}});
+ return reply.code(201).send(out(true,"Owner account created",{user:{id:user.id,name:user.name,email:user.email,plan:user.plan,active:user.active},apiKey:raw}));
+});
+
 app.patch("/owner/users/:id",{preHandler:owner},async req=>{
  const {id}=z.object({id:z.string()}).parse(req.params);
  const b=z.object({plan:z.enum(["FREE","PREMIUM","ENTERPRISE"]),active:z.boolean().optional(),days:z.number().int().positive().max(3650).optional()}).parse(req.body);
