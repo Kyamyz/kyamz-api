@@ -24,7 +24,7 @@ await app.register(cors,{origin:process.env.APP_ORIGIN||true});
 await app.register(helmet,{contentSecurityPolicy:false});
 await app.register(jwt,{secret:process.env.JWT_SECRET||"unsafe-development-secret-change-me"});
 await app.register(rateLimit,{max:120,timeWindow:"1 minute"});
-app.setErrorHandler((e,req,reply)=>{req.log.error(e);const status=(e as any).statusCode||((e as any).name==="ZodError"?400:500);reply.code(status).send(out(false,status>=500?"Internal server error":e.message,null,{code:status===401?"UNAUTHORIZED":status===403?"FORBIDDEN":status===400?"VALIDATION_ERROR":"REQUEST_ERROR"}))});
+app.setErrorHandler((error: unknown,req,reply)=>{req.log.error(error);const err=error as {statusCode?:number;name?:string;message?:string};const isValidation=err?.name==="ZodError";const status=err?.statusCode??(isValidation?400:500);const message=status>=500?"Internal server error":String(err?.message??"Request error");reply.code(status).send(out(false,message,null,{code:status===401?"UNAUTHORIZED":status===403?"FORBIDDEN":isValidation?"VALIDATION_ERROR":"REQUEST_ERROR"}))});
 
 async function bootstrapOwner(){
  const email=process.env.OWNER_EMAIL?.trim().toLowerCase(),password=process.env.OWNER_PASSWORD;
