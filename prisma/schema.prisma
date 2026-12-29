@@ -1,0 +1,57 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql" url = env("DATABASE_URL") }
+enum Plan { FREE PREMIUM ENTERPRISE OWNER }
+model User {
+ id String @id @default(cuid())
+ email String @unique
+ name String
+ passwordHash String
+ plan Plan @default(FREE)
+ planExpiresAt DateTime?
+ active Boolean @default(true)
+ createdAt DateTime @default(now())
+ keys ApiKey[]
+ logs ApiLog[]
+}
+model ApiKey {
+ id String @id @default(cuid())
+ userId String
+ label String @default("Default")
+ prefix String
+ keyHash String @unique
+ active Boolean @default(true)
+ lastUsedAt DateTime?
+ createdAt DateTime @default(now())
+ user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+ @@index([userId])
+}
+model ApiEndpoint {
+ id String @id @default(cuid())
+ name String
+ description String @default("")
+ path String @unique
+ method String
+ category String @default("General")
+ minPlan Plan @default(FREE)
+ responseType String @default("json")
+ responseBody Json
+ public Boolean @default(true)
+ active Boolean @default(true)
+ createdAt DateTime @default(now())
+ logs ApiLog[]
+}
+model ApiLog {
+ id String @id @default(cuid())
+ userId String?
+ endpointId String?
+ method String
+ path String
+ statusCode Int
+ durationMs Int
+ ipAddress String?
+ createdAt DateTime @default(now())
+ user User? @relation(fields:[userId], references:[id], onDelete:SetNull)
+ endpoint ApiEndpoint? @relation(fields:[endpointId], references:[id], onDelete:SetNull)
+ @@index([createdAt])
+ @@index([userId, createdAt])
+}
