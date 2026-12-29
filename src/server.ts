@@ -4,13 +4,10 @@ import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
-import fastifyStatic from "@fastify/static";
 import { PrismaClient, Plan } from "@prisma/client";
 import argon2 from "argon2";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 const db=new PrismaClient(), app=Fastify({logger:true,bodyLimit:10*1024*1024,trustProxy:true});
 const limits:Record<Plan,number>={FREE:100,PREMIUM:5000,ENTERPRISE:50000,OWNER:Number.MAX_SAFE_INTEGER};
@@ -27,8 +24,6 @@ await app.register(cors,{origin:process.env.APP_ORIGIN||true});
 await app.register(helmet,{contentSecurityPolicy:false});
 await app.register(jwt,{secret:process.env.JWT_SECRET||"unsafe-development-secret-change-me"});
 await app.register(rateLimit,{max:120,timeWindow:"1 minute"});
-const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../public");
-await app.register(fastifyStatic,{root,prefix:"/"});
 app.setErrorHandler((e,req,reply)=>{req.log.error(e);const status=(e as any).statusCode||500;reply.code(status).send(out(false,status>=500?"Internal server error":e.message,null,{code:status===401?"UNAUTHORIZED":status===403?"FORBIDDEN":"REQUEST_ERROR"}))});
 
 async function bootstrapOwner(){
@@ -124,6 +119,6 @@ app.all("/api/v1/*",async(req,reply)=>{
  await db.apiLog.create({data:{userId:u.id,endpointId:ep.id,method:req.method,path:p,statusCode:200,durationMs,ipAddress:req.ip}});
  return reply.send(out(true,"Request successful",result,{usage:{used:used+1,limit:limits[u.plan],remaining:u.plan==="OWNER"?null:Math.max(0,limits[u.plan]-used-1)}}));
 });
-app.get("/",async(_req,reply)=>reply.sendFile("index.html"));
+app.get("/",async()=>out(true,"Kyamz API backend",{status:"online",docs:"/docs/endpoints"}));
 app.setNotFoundHandler((_req,reply)=>reply.code(404).send(out(false,"Route not found",null,{code:"NOT_FOUND"})));
 try{await app.listen({port:Number(process.env.PORT||3000),host:process.env.HOST||"0.0.0.0"})}catch(e){app.log.error(e);process.exit(1)}
