@@ -20,8 +20,17 @@ services:
       DATABASE_URL: postgresql://kyamz_user:${POSTGRES_PASSWORD}@postgres:5432/kyamz_api
       HOST: 0.0.0.0
       PORT: 3000
-    ports: ["127.0.0.1:3000:3000"]
+    expose: ["3000"]
     depends_on:
       postgres: {condition: service_healthy}
+  web:
+    build: ./web
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://app:3000
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost}
+      NODE_ENV: production
+    ports: ["127.0.0.1:3001:3001"]
+    depends_on: [app]
 volumes:
   postgres_data:
