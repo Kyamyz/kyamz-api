@@ -18,7 +18,7 @@ type Claims={id:string;email:string;plan:Plan;name:string};
 declare module "@fastify/jwt"{interface FastifyJWT{user:Claims}}
 const fail=(statusCode:number,message:string)=>Object.assign(new Error(message),{statusCode});
 const auth=async(req:any)=>{try{await req.jwtVerify()}catch{throw fail(401,"Authentication required")}};
-const owner=async(req:any)=>{await auth(req);if(req.user.plan!=="OWNER")throw fail(403,"Owner access required")};
+const owner=async(req:any)=>{await auth(req);const current=await db.user.findUnique({where:{id:req.user.id},select:{plan:true,active:true}});if(!current||!current.active)throw fail(403,"Account inactive");if(current.plan!=="OWNER")throw fail(403,"Owner access required");req.user.plan=current.plan};
 const out=(success:boolean,message:string,result:unknown=null,extra:Record<string,unknown>={})=>({api:"Kyamz-Api",success,message,result,...extra});
 await app.register(cors,{origin:process.env.APP_ORIGIN||true});
 await app.register(helmet,{contentSecurityPolicy:false});
